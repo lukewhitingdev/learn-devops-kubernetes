@@ -1,0 +1,92 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mongodb
+  labels:
+    app: mongodb
+spec:
+  serviceName: mongodb-headless
+  replicas: 3 
+  selector:
+    matchLabels:
+      app: mongodb
+  template:
+    metadata:
+      labels:
+        app: mongodb
+    spec:
+      containers:
+      - name: mongodb
+        image: mongo:8.3.18
+        ports:
+        - containerPort: 27017
+          name: mongodb
+        env:
+        - name: MONGO_INITDB_ROOT_USERNAME
+          value: admin
+        - name: MONGO_INITDB_ROOT_PASSWORD
+          value: password123
+        args:
+        - "--replSet"
+        - "rs0"
+        - "--bind_ip_all"
+        - "--keyFile"
+        - "/etc/mongo-key/mongodb-keyfile"
+        volumeMounts:
+        - name: mongodb-data
+          mountPath: /data/db
+        - name: mongodb-key
+          mountPath: /etc/mongo-key
+          readOnly: true
+        readinessProbe:
+          exec:
+            command:
+            - mongosh
+            - "--eval"
+            - 'db.adminCommand("ping")'
+          initialDelaySeconds: 15
+          periodSeconds: 10
+        livenessProbe:
+          exec:
+            command:
+            - mongosh
+            - "--eval"
+            - 'db.adminCommand("ping")'
+          initialDelaySeconds: 30
+          periodSeconds: 20
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "1Gi"
+            cpu: "500m"
+
+      # Fix since we can't mount the secret as id:999 (mongodb user) directly in the secret mount since its too open, so we have to manually do it here 
+      initContainers:
+      - name: keyfile-permissions
+        image: mongo:8.3.18
+        command: ["sh", "-c", "cp /key-src/mongodb-keyfile /key-dst/mongodb-keyfile && chown 999:999 /key-dst/mongodb-keyfile && chmod 400 /key-dst/mongodb-keyfile"]
+        volumeMounts:
+        - name: mongodb-key-src
+          mountPath: /key-src
+        - name: mongodb-key
+          mountPath: /key-dst
+      volumes:
+      - name: mongodb-key-src
+        secret:
+          secretName: mongodb-keyfile
+          defaultMode: 0400
+      - name: mongodb-key
+        emptyDir: {}
+      terminationGracePeriodSeconds: 30
+  volumeClaimTemplates:
+  - metadata:
+      name: mongodb-data
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      storageClassName: standard 
+      resources:
+        requests:
+          storage: 1Gi
