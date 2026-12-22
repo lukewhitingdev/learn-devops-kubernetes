@@ -1,5 +1,3 @@
-# ClusterIP service for Loki: Grafana queries it (and one day the OTLP
-# collector pushes logs to it).
 apiVersion: v1
 kind: Service
 metadata:
