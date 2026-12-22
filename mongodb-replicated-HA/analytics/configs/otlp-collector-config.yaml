@@ -1,0 +1,32 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otlp-collector-config
+data:
+  config.yaml: |
+    receivers:
+      prometheus:
+        config:
+          scrape_configs:
+          - job_name: mongodb
+            scrape_interval: 30s
+            static_configs:
+            - targets:
+              - mongodb-0.mongodb-headless.default.svc.cluster.local:9216
+              - mongodb-1.mongodb-headless.default.svc.cluster.local:9216
+              - mongodb-2.mongodb-headless.default.svc.cluster.local:9216
+    processors:
+      # 0.167 replacement for the old `batch` processor
+      queue_batch: {}
+    exporters:
+      # Prometheus listens for OTLP at /api/v1/otlp/v1/metrics, but the
+      # otlp_http exporter appends /v1/metrics itself, so the endpoint stops
+      # at /api/v1/otlp
+      otlp_http/prometheus:
+        endpoint: http://prometheus-service:9090/api/v1/otlp
+    service:
+      pipelines:
+        metrics:
+          receivers: [prometheus]
+          processors: [queue_batch]
+          exporters: [otlp_http/prometheus]

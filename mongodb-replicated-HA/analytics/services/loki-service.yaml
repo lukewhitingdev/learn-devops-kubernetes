@@ -1,0 +1,15 @@
+# ClusterIP service for Loki: Grafana queries it (and one day the OTLP
+# collector pushes logs to it).
+apiVersion: v1
+kind: Service
+metadata:
+  name: loki-service
+  labels:
+    app: loki
+spec:
+  selector:
+    app: loki
+  ports:
+  - port: 3100
+    targetPort: 3100
+    name: http

@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: otlp-collector-deployment
+  labels:
+    app: otlp-collector
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: otlp-collector
+  template:
+    metadata:
+      labels:
+        app: otlp-collector
+    spec:
+      containers:
+      - name: otlp-collector
+        image: otel/opentelemetry-collector-contrib:0.167.0
+        args:
+        - "--config=/etc/otelcol-contrib/config.yaml"
+        ports:
+        # OTLP ingest ports - nothing uses them yet (metrics pipeline only),
+        # they exist for the future logs/traces pipeline
+        - containerPort: 4317
+          name: otlp-grpc
+        - containerPort: 4318
+          name: otlp-http
+        volumeMounts:
+        - name: otlp-collector-config
+          mountPath: /etc/otelcol-contrib
+          readOnly: true
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "50m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+      volumes:
+      - name: otlp-collector-config
+        configMap:
+          name: otlp-collector-config
