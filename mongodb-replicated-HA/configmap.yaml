@@ -4,9 +4,28 @@ metadata:
   name: mongodb-init-scripts
 data:
   init.js: |
+    function createExporterUser() {
+      if (!process.env.EXPORTER_PASSWORD) {
+        throw new Error("init.js: EXPORTER_PASSWORD is not set, it should come from the mongodb-exporter secret (exporter-secret.yaml) via the rs-init container env");
+      }
+      print("init.js: creating exporter monitoring user ...");
+      db.getSiblingDB("admin").createUser({
+        user: "exporter",
+        pwd: process.env.EXPORTER_PASSWORD,
+        roles: [
+          { role: "clusterMonitor", db: "admin" },
+          { role: "read", db: "local" }
+        ]
+      });
+      print("init.js: exporter user created");
+    }
+
     try {
       db.adminCommand({ replSetGetStatus: 1 });
       print("init.js: replica set is already initiated, skipping rs.initiate()");
+      if (db.hello().isWritablePrimary && !db.getSiblingDB("admin").getUser("exporter")) {
+        createExporterUser();
+      }
     } catch (e) {
       if (e.code !== 94) { // 94 = NotYetInitialized
         throw e;
@@ -20,4 +39,15 @@ data:
           { _id: 2, host: "mongodb-2.mongodb-headless.default.svc.cluster.local:27017" }
         ]
       }));
+
+      print("init.js: waiting for this member to be elected primary ...");
+      for (let i = 0; !db.hello().isWritablePrimary && i < 60; i++) {
+        sleep(1000);
+      }
+      if (!db.hello().isWritablePrimary) {
+        throw new Error("init.js: member did not become primary within 60s");
+      }
+      if (!db.getSiblingDB("admin").getUser("exporter")) {
+        createExporterUser();
+      }
     }
